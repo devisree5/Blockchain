@@ -1,0 +1,3 @@
+cd C:\Users\borra\Downloads\cert_blockchain_issuer_project\backend
+venv\Scripts\activate
+python app.py

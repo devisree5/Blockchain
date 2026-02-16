@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Certificate Issuer (Blockchain Demo)</title>
+  <style>
+    :root{--blue:#0b63d6;--muted:#6b7280;--success:#16a34a;--danger:#dc2626}
+    body{font-family:Inter, Arial, sans-serif;margin:0;background:#f7fbff;color:#071124}
+    .wrap{max-width:1000px;margin:28px auto;padding:20px}
+    header{display:flex;justify-content:space-between;align-items:center}
+    .logo{display:flex;gap:12px;align-items:center}
+    .logo-box{width:46px;height:46px;border-radius:8px;background:linear-gradient(135deg,var(--blue),#1977e6);display:grid;place-items:center;color:#fff;font-weight:800}
+    h1{color:var(--blue);margin:6px 0}
+    .cols{display:grid;grid-template-columns:1fr 360px;gap:18px;margin-top:18px}
+    .card{background:#fff;padding:16px;border-radius:12px;box-shadow:0 8px 22px rgba(11,99,214,0.06)}
+    label{display:block;margin-top:10px;font-weight:700}
+    input[type="text"], textarea, select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eefb}
+    .btn{padding:10px 14px;border-radius:8px;border:0;background:var(--blue);color:#fff;font-weight:800;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid rgba(11,99,214,0.08);color:var(--blue)}
+    .muted{color:var(--muted)}
+    .skills-wrap{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .skill{background:#eaf6ff;padding:6px 8px;border-radius:8px;color:var(--blue);font-weight:700}
+    .status{display:flex;gap:10px;align-items:center}
+    .mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", monospace}
+    @media (max-width:880px){.cols{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">
+        <div class="logo-box">IN</div>
+        <div>
+          <div style="font-weight:800;color:var(--blue)">InternCert Issuer</div>
+          <div class="muted">Issue & verify certificates using a demo blockchain</div>
+        </div>
+      </div>
+      <div class="muted">Run backend: python3 backend/app.py</div>
+    </header>
+
+    <h1>Issue Internship Certificate (Blockchain)</h1>
+    <p class="muted">Fill the form to issue a certificate. Issued certificate data is hashed and stored on a simple local blockchain for tamper-evidence.</p>
+
+    <div class="cols">
+      <div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:800">Issue Certificate</div>
+            <div class="muted">Admin UI (demo)</div>
+          </div>
+
+          <form id="issueForm" style="margin-top:12px">
+            <label for="certId">Certificate ID</label>
+            <input id="certId" placeholder="CERT004 (unique)" required />
+
+            <label for="internName">Intern name</label>
+            <input id="internName" placeholder="Full name" required />
+
+            <label for="internshipDuration">Internship duration</label>
+            <input id="internshipDuration" placeholder="e.g., 8 weeks (June 1 - July 26, 2025)" required />
+
+            <label for="completionDate">Completion date</label>
+            <input id="completionDate" placeholder="e.g., July 26, 2025" required />
+
+            <label for="skills">Skills (comma-separated)</label>
+            <input id="skills" placeholder="Frontend, JavaScript, CSS" required />
+
+            <label for="mentor">Mentor</label>
+            <input id="mentor" placeholder="Mentor name" required />
+
+            <label for="issueDate">Issue date</label>
+            <input id="issueDate" placeholder="e.g., July 28, 2025" required />
+
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <button class="btn" id="issueBtn" type="button">Issue Certificate</button>
+              <button class="btn-ghost" id="resetBtn" type="button">Reset</button>
+            </div>
+            <div id="issueMsg" style="margin-top:12px" class="muted"></div>
+          </form>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div style="font-weight:800">Verify Certificate</div>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <input id="verifyInput" placeholder="CERT001" />
+            <button class="btn" id="verifyBtn">Verify</button>
+          </div>
+          <div id="verifyResult" style="margin-top:12px" class="muted">No verification yet.</div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <div style="font-weight:800">Blockchain Info</div>
+          <div style="margin-top:10px" id="chainInfo" class="muted">Chain not loaded.</div>
+          <div style="margin-top:10px">
+            <button class="btn-ghost" id="refreshChain">Refresh chain</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div style="font-weight:700;color:var(--blue)">Notes</div>
+          <ol class="muted" style="margin-top:8px">
+            <li>This demo stores certificate records in <code>backend/cert_db.json</code>.</li>
+            <li>When issuing, the backend hashes the record and adds a block to <code>backend/chain.json</code>.</li>
+            <li>For production use a real blockchain or verified signing service.</li>
+          </ol>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+const API = "http://127.0.0.1:5000/api";
+
+const issueBtn = document.getElementById('issueBtn');
+const resetBtn = document.getElementById('resetBtn');
+const issueMsg = document.getElementById('issueMsg');
+
+issueBtn.addEventListener('click', async ()=>{
+  issueMsg.textContent = '';
+  const certId = document.getElementById('certId').value.trim().toUpperCase();
+  const internName = document.getElementById('internName').value.trim();
+  const internshipDuration = document.getElementById('internshipDuration').value.trim();
+  const completionDate = document.getElementById('completionDate').value.trim();
+  const skills = document.getElementById('skills').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const mentor = document.getElementById('mentor').value.trim();
+  const issueDate = document.getElementById('issueDate').value.trim();
+
+  if(!certId || !internName){ issueMsg.style.color='red'; issueMsg.textContent='Certificate ID and intern name required'; return; }
+
+  issueMsg.style.color=''; issueMsg.textContent='Issuing...';
+
+  try {
+    const resp = await fetch(`${API}/issue`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({certId, internName, internshipDuration, completionDate, skills, mentor, issueDate})
+    });
+    const data = await resp.json();
+    if(resp.ok && data.ok){
+      issueMsg.style.color='green';
+      issueMsg.innerHTML = 'Issued <strong class="mono">'+escapeHtml(data.certId)+'</strong>. Block: index '+data.block.index;
+      
+      document.getElementById('certId').value = '';
+      document.getElementById('internName').value = '';
+      document.getElementById('internshipDuration').value = '';
+      document.getElementById('completionDate').value = '';
+      document.getElementById('skills').value = '';
+      document.getElementById('mentor').value = '';
+      document.getElementById('issueDate').value = '';
+      refreshChain();
+    } else {
+      issueMsg.style.color='red';
+      issueMsg.textContent = data.error || 'Error issuing certificate';
+    }
+  } catch(e){
+    issueMsg.style.color='red';
+    issueMsg.textContent = 'Network error. Ensure backend is running.';
+  }
+});
+
+resetBtn.addEventListener('click', ()=> {
+  document.getElementById('issueForm').reset();
+  issueMsg.textContent = '';
+});
+
+const verifyBtn = document.getElementById('verifyBtn');
+const verifyInput = document.getElementById('verifyInput');
+const verifyResult = document.getElementById('verifyResult');
+
+verifyBtn.addEventListener('click', async ()=>{
+  const id = verifyInput.value.trim().toUpperCase();
+  if(!id){ verifyResult.style.color='red'; verifyResult.textContent='Enter certificate ID'; return; }
+  verifyResult.style.color=''; verifyResult.textContent='Verifying...';
+  try {
+    const resp = await fetch(`${API}/verify?certId=${encodeURIComponent(id)}`);
+    const data = await resp.json();
+    if(resp.ok && data.ok){
+      verifyResult.style.color = data.on_chain? 'green':'#dc2626';
+      verifyResult.innerHTML = (data.on_chain? '<strong>VALID (on-chain)</strong> ':'<strong>NOT ON CHAIN</strong> ') + 
+        'ID: <span class="mono">'+escapeHtml(data.certId)+'</span><div class="muted" style="margin-top:8px">'+escapeHtml(data.record.internName)+' · '+escapeHtml(data.record.issueDate)+'</div>';
+    } else {
+      verifyResult.style.color='red'; verifyResult.textContent = data.error || 'Not found';
+    }
+  } catch(e){
+    verifyResult.style.color='red'; verifyResult.textContent='Network error';
+  }
+});
+
+const refreshChainBtn = document.getElementById('refreshChain');
+const chainInfo = document.getElementById('chainInfo');
+refreshChainBtn.addEventListener('click', refreshChain);
+
+async function refreshChain(){
+  chainInfo.textContent = 'Loading...';
+  try {
+    const resp = await fetch(`${API}/chain`);
+    const data = await resp.json();
+    if(resp.ok && data.ok){
+      chainInfo.innerHTML = 'Blocks: ' + data.length + 
+        '<div class="muted" style="margin-top:8px;max-height:220px;overflow:auto">'+
+        escapeHtml(JSON.stringify(data.chain.slice(-6), null, 2))+'</div>';
+    } else {
+      chainInfo.textContent = 'Error loading chain';
+    }
+  } catch(e){
+    chainInfo.textContent = 'Network error';
+  }
+}
+
+refreshChain();
+</script>
+</body>
+</html>
